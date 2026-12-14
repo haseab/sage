@@ -10,9 +10,9 @@ const socketPath = path.join(temp, 'app.sock');
 if(!process.env.SAGE_REAL_CODEX)require('./mock-codex.cjs').installMock(temp);
 const app = next({ dev: false, hostname: 'localhost' });
 let server;
-async function request(method, body) {
+async function request(method, body, headers = {}, route = '/api/learn') {
   return new Promise((resolve, reject) => {
-    const req = http.request({ socketPath, path: '/api/learn', method, headers: body ? { 'Content-Type':'application/json' } : {} }, res => {
+    const req = http.request({ socketPath, path: route, method, headers: { ...(body ? { 'Content-Type':'application/json' } : {}), ...headers } }, res => {
       let text = ''; res.on('data', chunk => text += chunk); res.on('end', () => resolve({status:res.statusCode,body:JSON.parse(text)}));
     });
     req.on('error', reject); req.end(body ? JSON.stringify(body) : undefined);
@@ -23,6 +23,18 @@ async function request(method, body) {
     await app.prepare();
     server = http.createServer(app.getRequestHandler());
     await new Promise(resolve => server.listen(socketPath, resolve));
+    for (const route of ['/api/learn','/api/diagnostics','/api/diagnostics/example','/api/images/example']) {
+      const denied = await request('GET', undefined, {'Sec-Fetch-Site':'cross-site'}, route);
+      assert.equal(denied.status,403,route);
+    }
+    for (const route of ['/api/learn','/api/images','/api/diagnostics/benchmark']) {
+      assert.equal((await request('POST', {}, {'Sec-Fetch-Site':'same-site'}, route)).status,403,route);
+    }
+    for (const origin of ['null', 'https://external.example', 'invalid']) {
+      assert.equal((await request('POST', {}, {Origin:origin})).status,403);
+    }
+    assert.equal((await request('GET', undefined, {'Sec-Fetch-Site':'same-origin'})).status,200);
+    console.log('Passed: API browser request isolation.');
     let state = (await request('GET')).body;
     assert.equal(state.configured, true, 'Codex must be signed in');
     let result = await request('POST', { action:'web', title:'How does a bicycle balance?' });

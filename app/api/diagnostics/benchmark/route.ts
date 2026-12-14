@@ -2,8 +2,7 @@ import { createTrace } from '@/lib/diagnostics';
 import { streamWithCodex } from '@/lib/codex-stream';
 import { partialGuide } from '@/lib/partial-reply';
 export const runtime='nodejs';
-export async function POST(req:Request){
- if(req.headers.get('sec-fetch-site')==='cross-site')return new Response('Open the inspector in Sage to run a test.',{status:403});
+export async function POST(){
  const started=performance.now(),encoder=new TextEncoder();let closed=false;
  return new Response(new ReadableStream<Uint8Array>({async start(controller){
   const emit=(event:Record<string,unknown>)=>{if(!closed)controller.enqueue(encoder.encode(JSON.stringify(event)+'\n'));};
